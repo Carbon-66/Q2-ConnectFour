@@ -15,6 +15,20 @@
 #define K_PREV 222
 #define K_NEXT 223
 
+/* Devices' controller buttons */
+#define PB_A 0x1
+#define PB_B 0x2
+#define PB_X 0x4
+#define PB_Y 0x8
+#define PB_LB 0x10
+#define PB_RB 0x20
+#define PB_VIEW 0x40
+#define PB_MENU 0x80
+#define PB_UP 0x800
+#define PB_DOWN 0x1000
+#define PB_LEFT 0x2000
+#define PB_RIGHT 0x4000
+
 /* ---------------------------------------------------------------------------------------------
  * q2.c: the platform */
 uint64_t now_us(void);
@@ -22,6 +36,7 @@ void sleep_us(unsigned us);
 void present(const uint32_t *frame); /* a VIEW_W x VIEW_H XRGB frame onto the panel */
 int quit_asked(void);
 int next_event(int *kind, int *a, int *b, int *c); /* 'k' (a 1 down/0 up, b code), 't' (a 'd'/'m'/'u', b x, c y), 'w' (a travel) */
+int pad_read(unsigned *buttons, int axes[6]); /* a controller report through Devices: LX LY RX RY LT RT */
 void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 const char *app_dir(void);
 

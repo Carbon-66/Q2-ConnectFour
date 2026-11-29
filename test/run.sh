@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 mkdir -p test/out
 ./test/hostbuild.sh
 ./build/host/logic_test
-for sc in menus friend ai pause quit; do
+for sc in menus friend ai pause quit pad; do
     python3 -I test/drive.py build/host test/out $sc > test/out/$sc.log 2>&1 || { cat test/out/$sc.log; exit 1; }
     grep -q "^exit status: 0" test/out/$sc.log || { echo "FAIL: $sc: exit status"; cat test/out/$sc.log; exit 1; }
     grep -q "^panel: yoffset 0 " test/out/$sc.log || { echo "FAIL: $sc: panel not handed back"; exit 1; }
@@ -32,6 +32,11 @@ fail() { echo "FAIL: $*"; exit 1; }
     fail "pause: Take Back didn't take back your move and the AI's"
 [ "$(res pause menu)" = 0 ] || fail "pause: Main Menu"
 [ "$(res quit exited_alone)" = 1 ] || fail "quit: Quit didn't end the game"
+[ "$(res pad sel)" = 1 ] && [ "$(res pad mode)" = 1 ] || fail "pad: D-pad and A didn't start a friend game"
+[ "$(res pad stick_step)" = 2 ] && [ "$(res pad stick_held)" = 6 ] && [ "$(res pad lb)" = 0 ] || fail "pad: aiming by the stick and LB"
+[ "$(res pad winner)" = 1 ] || fail "pad: red's four by the controller didn't win"
+[ "$(res pad after_y)" = 0 ] || fail "pad: Y didn't take back"
+[ "$(res pad menu_pauses)" = 2 ] && [ "$(res pad b_resumes)" = 1 ] || fail "pad: Menu and B"
 grep -h "AI (" test/out/*.log | head -3
 for f in test/out/*.raw; do python3 -I test/view.py "$f" "${f%.raw}.png"; done
-echo "all ok: menus, two players by wheel and touch, a game against the AI, pause, Take Back, Quit"
+echo "all ok: menus, two players by wheel and touch, a game against the AI, pause, Take Back, Quit, a controller through Devices"

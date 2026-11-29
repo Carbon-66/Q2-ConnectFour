@@ -27,6 +27,17 @@ CONTROLS
   Hold Return    leave the game (Q2 Pod's own)
 The music keeps playing: Play/Pause and the side buttons stay the player's.
 
+A CONTROLLER
+An Xbox controller (or another Bluetooth gamepad) works through Devices, which Q2 Pod's App Store
+installs with the game. Pair it in System settings -> Bluetooth, then:
+  Left stick, D-pad  aim the disc (move the highlight in menus); held, it keeps going
+  LB / RB            one column left / right
+  A                  drop the disc (pick, in menus)
+  B, Menu            pause (back, in menus)
+  Y                  take back your last move
+  Xbox button        Return: held, it leaves the game
+The Q2's own controls keep working alongside it.
+
 FILES
   q2-connectfour    the game
   connectfour.sav   your AI level and the last way you played

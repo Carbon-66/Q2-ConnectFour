@@ -4,7 +4,7 @@ datagrams on /tmp/q2-connectfour.input.sock, TERM to end it) through one scenari
 logged and its last state. Frames are saved as OUT_DIR/<scenario>-<name>.raw (view.py shows them).
 
 Usage: drive.py BUILD_DIR OUT_DIR SCENARIO
-Scenarios: menus, friend, ai, pause, quit"""
+Scenarios: menus, friend, ai, pause, quit, pad"""
 import os, shutil, signal, socket, subprocess, sys, tempfile, time
 
 build, outdir, scenario = sys.argv[1:4]
@@ -19,8 +19,10 @@ env = dict(os.environ, LD_PRELOAD=os.path.join(build, 'fbshim.so'), FB_DUMP=dump
            FB_FINAL=os.path.join(card, 'fb.final'), C4_STATE='1', C4_SEED='7')
 if scenario == 'ai':
     open(os.path.join(app, 'connectfour.sav'), 'w').write('level 0\n')  # Easy: a game the test can win
-if os.path.exists(SOCK):
-    os.unlink(SOCK)
+PAD = '/tmp/q2-devices.pad'
+for path in (SOCK, PAD):
+    if os.path.exists(path):
+        os.unlink(path)
 proc = subprocess.Popen([os.path.join(app, 'q2-connectfour')], env=env, cwd=app)
 log = os.path.join(app, 'connectfour.log')
 
@@ -158,6 +160,41 @@ elif scenario == 'pause':
     key(RETURN); time.sleep(0.2)
     wheel(-75); key(CENTRE); time.sleep(0.3)  # Main Menu
     results['menu'] = state()['state']
+elif scenario == 'pad':
+    # Devices' reports: "p BUTTONS LX LY RX RY LT RT"
+    A, B, Y, LB, RB, MENU, DOWN = 0x1, 0x2, 0x8, 0x10, 0x20, 0x80, 0x1000
+    wait_for(lambda: os.path.exists(PAD), 5, 'controller socket')
+    def pad(btn=0, lx=0, ly=0):
+        s.sendto(f'p {btn:x} {lx} {ly} 0 0 0 0'.encode(), PAD); time.sleep(0.1)
+    def press(btn):
+        pad(btn); pad(0)
+    press(DOWN)                       # D-pad down: Play with a Friend
+    results['sel'] = state()['sel']
+    press(A); time.sleep(0.3)
+    results['mode'] = state()['mode']
+    pad(lx=-30000); pad()             # left stick left, once: column 3
+    results['stick_step'] = state()['target']
+    pad(lx=32767); time.sleep(1.2); pad()  # held right: repeats to the last column
+    results['stick_held'] = state()['target']
+    press(LB); press(LB); press(LB); press(LB); press(LB); press(LB)  # to the first
+    results['lb'] = state()['target']
+    # red in column 1, yellow in column 2 (RB, A, LB), till red's four
+    for i in range(7):
+        if i % 2:
+            press(RB); press(A); settle(); press(LB)
+        else:
+            press(A); settle()
+    snap('over')
+    results['winner'] = state()['winner']
+    press(A); time.sleep(0.3)         # play again
+    press(A); settle()                # yellow starts this one: one disc
+    press(Y); time.sleep(0.2)         # Y takes it back
+    results['after_y'] = state()['moves']
+    press(MENU); time.sleep(0.2)
+    results['menu_pauses'] = state()['state']
+    press(B); time.sleep(0.2)
+    results['b_resumes'] = state()['state']
+    pad(); s.sendto(b'p 0 0 0 0 0 0 0', PAD)  # a disconnect
 elif scenario == 'quit':
     wheel(-100)  # down to Quit, the last
     snap('title-quit')
@@ -177,7 +214,7 @@ except subprocess.TimeoutExpired:
 print(open(log).read())
 print('exit status:', status)
 print('panel:', open(os.path.join(card, 'fb.final')).read().strip() if os.path.exists(os.path.join(card, 'fb.final')) else '-')
-print('socket left:', os.path.exists(SOCK))
+print('socket left:', os.path.exists(SOCK) or os.path.exists(PAD))
 for k, v in end.items():
     print(f'end: {k}: {v}')
 for k, v in results.items():

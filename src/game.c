@@ -3,7 +3,10 @@
  *   Wheel     move the disc over the columns (and the highlight in menus)
  *   Centre    drop the disc (pick, in menus)
  *   Touch     put a finger on a column to aim, lift to drop; tap menu items
- *   Return    the pause menu (back, in menus); held, Q2 Pod ends the game */
+ *   Return    the pause menu (back, in menus); held, Q2 Pod ends the game
+ *
+ * A controller through Devices: the left stick or D-pad aims (moves the highlight in menus), held
+ * it keeps going; LB and RB move one column; A drops (picks); B and Menu are Return; Y takes back. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -440,6 +443,46 @@ static void on_touch(int what, int x, int y) {
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * A controller */
+
+#define STICK 16000 /* past this a stick points */
+#define REPEAT_FIRST 380000
+#define REPEAT_NEXT 140000
+
+static struct {
+    unsigned btn;
+    int dx, dy;        /* where the stick or D-pad points: -1, 0, 1 (right, down: 1) */
+    uint64_t next;     /* the held direction's next step */
+    int steps;         /* taken since it was pressed */
+} pad;
+
+static void on_pad(void) {
+    unsigned b;
+    int ax[6];
+    uint64_t t = now_us();
+    if (pad_read(&b, ax)) {
+        unsigned pressed = b & ~pad.btn;
+        pad.btn = b;
+        if (pressed & PB_A) on_key(K_CENTRE);
+        if (pressed & (PB_B | PB_MENU)) on_key(K_RETURN);
+        if (pressed & PB_LB) on_wheel(1);
+        if (pressed & PB_RB) on_wheel(-1);
+        if ((pressed & PB_Y) && g.state == S_PLAY && can_take_back()) take_back(), g.dirty = 1;
+        int dx = (b & PB_RIGHT || ax[0] > STICK) - (b & PB_LEFT || ax[0] < -STICK);
+        int dy = (b & PB_DOWN || ax[1] > STICK) - (b & PB_UP || ax[1] < -STICK);
+        if (dx != pad.dx || dy != pad.dy) {
+            pad.dx = dx, pad.dy = dy;
+            pad.next = t, pad.steps = 0; /* a new direction steps at once */
+        }
+    }
+    /* in play the columns go across, in menus the items down */
+    int d = g.state == S_PLAY ? pad.dx : pad.dy;
+    if (!d || t < pad.next) return;
+    on_wheel(-d);
+    pad.next = t + (pad.steps++ ? REPEAT_NEXT : REPEAT_FIRST);
+}
+
+/* ---------------------------------------------------------------------------------------------
  * Each frame */
 
 static void update(float dt) {
@@ -523,6 +566,7 @@ int game_main(void) {
                 on_wheel(steps);
             }
         }
+        on_pad();
         uint64_t t = now_us();
         float dt = (float)(unsigned)(t - last) / 1e6f; /* 32-bit: no libgcc for 64-bit floats */
         last = t;

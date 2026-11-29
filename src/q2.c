@@ -11,6 +11,9 @@
  *   input   text datagrams on /tmp/q2-connectfour.input.sock: "k d CODE" / "k u CODE", "t d|m|u X Y" (in
  *           the view's 375 x 320 px) and "w N" (the wheel's raw travel, 200 a turn, rising
  *           anticlockwise). Return held 700 ms is Q2 Pod's: it TERMs the game.
+ *   pad     a controller through Devices (q2-devices): datagrams on /tmp/q2-devices.pad,
+ *           "p BUTTONS LX LY RX RY LT RT", while the socket is bound. Devices then presses none of the
+ *           Q2's controls but the Xbox button (Return).
  *   sound   none: no audio=1, so the music plays on and Play/Pause and the side buttons stay the
  *           player's. */
 #include <errno.h>
@@ -33,6 +36,7 @@
 #define VERSION "1.0"
 #define APP_DIR "/mnt/mmc/.connectfour"
 #define INPUT_SOCK "/tmp/q2-connectfour.input.sock"
+#define PAD_SOCK "/tmp/q2-devices.pad"
 #define LOG_FILE "connectfour.log"
 #define FB_W 320 /* the portrait panel */
 #define FB_H 375
@@ -153,12 +157,44 @@ static int input_open(void) {
     return sock >= 0 && !bind(sock, (const struct sockaddr *)&addr, sizeof addr);
 }
 
+/* the controller: the latest report since the last call, if any came */
+static int pad = -1;
+
+int pad_read(unsigned *buttons, int axes[6]) {
+    char m[96];
+    ssize_t n;
+    int got = 0;
+    while (pad >= 0 && (n = recv(pad, m, sizeof m - 1, MSG_DONTWAIT)) > 0) {
+        m[n] = 0;
+        unsigned b;
+        int a[6];
+        if (sscanf(m, "p %x %d %d %d %d %d %d", &b, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 7) continue;
+        *buttons = b;
+        memcpy(axes, a, sizeof a);
+        got = 1;
+    }
+    return got;
+}
+
+static void pad_open(void) {
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof addr);
+    addr.sun_family = AF_UNIX;
+    strcpy(addr.sun_path, PAD_SOCK);
+    pad = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    unlink(PAD_SOCK); /* one left by a game that crashed */
+    if (pad >= 0 && !bind(pad, (const struct sockaddr *)&addr, sizeof addr)) return;
+    fprintf(stderr, "No controller socket at %s (errno %d)\n", PAD_SOCK, errno);
+    if (pad >= 0) close(pad), pad = -1;
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Start and end */
 
 static void cleanup(void) {
     fb_close();
     if (sock >= 0) close(sock), sock = -1, unlink(INPUT_SOCK);
+    if (pad >= 0) close(pad), pad = -1, unlink(PAD_SOCK); /* Devices drives the Q2 again */
 }
 
 int main(int argc, char **argv) {
@@ -183,6 +219,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (!input_open()) fprintf(stderr, "No input socket at %s (errno %d)\n", INPUT_SOCK, errno);
+    pad_open();
     /* If memory runs out, the kernel should end the game, never Q2 Pod (demo) */
     FILE *oom = fopen("/proc/self/oom_score_adj", "w");
     if (oom) fputs("1000", oom), fclose(oom);
